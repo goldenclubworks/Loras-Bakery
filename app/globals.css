@@ -633,6 +633,27 @@ html.preloading #top {
     inset 0 0 28px -8px rgb(30 18 28 / 0.22);
 }
 
+/* ── Briefmarke (Sortenbilder) ──────────────────────────────────────────
+   Die Zähnung wird als Maske aus dem Papierrand gestanzt, der Schatten liegt deshalb auf der äußeren Hülle. */
+.stamp {
+  filter: drop-shadow(0 16px 18px rgb(74 46 36 / 0.2)) drop-shadow(0 2px 3px rgb(74 46 36 / 0.14));
+  transition: rotate 0.7s var(--ease-out);
+}
+@media (hover: hover) {
+  .group:hover > .stamp { rotate: 0deg; }
+}
+.stamp-paper {
+  --z: 7px; /* Radius eines Zahnlochs */
+  padding: 16px;
+  background: linear-gradient(160deg, #fffdf9 0%, #fbf5ec 100%);
+  -webkit-mask:
+    radial-gradient(var(--z), #0000 96%, #000) round calc(-1.5 * var(--z)) calc(-1.5 * var(--z)) / calc(3 * var(--z)) calc(3 * var(--z)),
+    linear-gradient(#000 0 0) content-box;
+  mask:
+    radial-gradient(var(--z), #0000 96%, #000) round calc(-1.5 * var(--z)) calc(-1.5 * var(--z)) / calc(3 * var(--z)) calc(3 * var(--z)),
+    linear-gradient(#000 0 0) content-box;
+}
+
 /* Spitzensaum als Überlagerung (Karten, Bilder): bleibt scharf, weil es die echte Spitze als Maske nutzt */
 .lace-trim {
   position: absolute;

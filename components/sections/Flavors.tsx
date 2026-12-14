@@ -50,7 +50,10 @@ export default function Flavors() {
             const p = photos[f.photo];
             return (
               <Reveal as="li" key={f.name} delay={i * 0.07} className={`group ${i % 2 ? "lg:mt-14" : ""}`}>
-                <div className="relative overflow-hidden bg-blush">
+                {/* Sortenbild als Briefmarke: gezähnter Papierrand, abwechselnd leicht schräg aufgeklebt */}
+                <div className={`stamp ${i % 2 ? "rotate-[1.4deg]" : "-rotate-[1.4deg]"}`}>
+                <div className="stamp-paper">
+                <div className="relative overflow-hidden bg-blush outline outline-1 outline-offset-[3px] outline-rose/50">
                   <Image
                     src={p.src}
                     alt={p.alt}
@@ -63,6 +66,8 @@ export default function Flavors() {
                     className="aspect-[4/5] w-full object-cover transition-transform duration-[1400ms] [transition-timing-function:var(--ease-out)] group-hover:scale-[1.06]"
                   />
                 <div aria-hidden className="lace-trim" style={{ bottom: 0, ["--lt" as string]: "46px" }} />
+                </div>
+                </div>
                 </div>
                 <div className="mt-5 flex items-center gap-4 text-[0.7rem] uppercase tracking-[0.3em] text-rose">
                   0{i + 1}
