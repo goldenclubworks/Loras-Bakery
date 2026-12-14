@@ -23,10 +23,10 @@ export default function Home() {
         <Hero />
         <Handschrift />
         <Lora />
-        <Faq />
         <Process />
         <Gallery />
         <Pricing />
+        <Faq />
         <Flavors />
         <InquiryLazy />
       </main>

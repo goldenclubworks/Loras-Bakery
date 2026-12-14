@@ -10,6 +10,9 @@ import { clamp01, easeOutBack, makePlateGeometry, makePlateMaterial } from "./ge
 /** model is ~1.9 wide and ~1.05 tall (centred); this makes it fill the slot like the earlier cakes */
 const FIT = 1.32;
 const HALF_H = 0.525 * FIT;
+/** Ruhiges Eigendrehen in rad/s (eine Umdrehung in gut zwei Minuten) und Obergrenze für den Schwung nach dem Ziehen */
+const IDLE_SPIN = 0.05;
+const MAX_FLING = 1.2;
 
 /**
  * Sugar glints: a field of tiny mirror facets (one per UV cell, each with its own random tilt). A facet lights up
@@ -122,10 +125,10 @@ export default function ModelCake({ introStart, url, onReady }: { introStart: Re
   const { gl, camera, scene: root3 } = useThree();
   const root = useRef<THREE.Group>(null);
   const yaw = useRef(0.6);
-  const spinVel = useRef(0.14);
+  const spinVel = useRef(IDLE_SPIN);
+  const age = useRef(0);
   const uniforms = useMemo(() => ({ uModelView: { value: new THREE.Matrix3() }, uTime: { value: 0 } }), []);
   const tmp = useMemo(() => new THREE.Matrix4(), []);
-  const lastScroll = useRef(typeof window === "undefined" ? 0 : window.scrollY);
 
   const model = useMemo(() => {
     const m = scene.clone(true);
@@ -194,21 +197,20 @@ export default function ModelCake({ introStart, url, onReady }: { introStart: Re
     const g = root.current;
     if (!g) return;
     const dt = Math.min(rawDt, 0.05);
-    const start = introStart.current;
-    const t = start == null ? 0 : state.clock.elapsedTime - start;
+    // Eigene Zeit seit dem Auftritt: die Uhr der Szene springt auf null, sobald die Torte aus dem Bild war und wiederkommt
+    if (introStart.current != null) age.current += dt;
+    const t = age.current;
 
     if (drag.dragging) {
       yaw.current += drag.yaw;
-      spinVel.current = drag.yaw / Math.max(dt, 0.001);
+      spinVel.current = THREE.MathUtils.clamp(drag.yaw / Math.max(dt, 0.001), -MAX_FLING, MAX_FLING);
       drag.yaw = 0;
     } else {
-      spinVel.current = THREE.MathUtils.damp(spinVel.current, 0.14, 1.6, dt);
+      spinVel.current = THREE.MathUtils.damp(spinVel.current, IDLE_SPIN, 1.6, dt);
       yaw.current += spinVel.current * dt;
     }
-    const sy = window.scrollY;
-    yaw.current += (sy - lastScroll.current) * 0.0035;
-    lastScroll.current = sy;
-    const swirl = Math.pow(Math.max(0, 1 - t / 2.4), 3) * 2.2;
+    // Beim Erscheinen nur ein sanftes Eindrehen; Scrollen dreht die Torte nicht mit
+    const swirl = Math.pow(Math.max(0, 1 - t / 2.4), 3) * 0.35;
     g.rotation.y = yaw.current + swirl + pointer.x * 0.08;
     const pop = easeOutBack(clamp01(t / 1.0));
     g.scale.setScalar(Math.max(0.0001, FIT * (0.85 + 0.15 * pop)));

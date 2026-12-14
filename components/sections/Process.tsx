@@ -5,7 +5,6 @@ import { loadGsap } from "@/lib/gsap";
 import Ingredients from "../Ingredients";
 import Reveal from "../Reveal";
 import { ingredientSize } from "@/lib/ingredients";
-import LaceFence from "../LaceFence";
 
 const steps = [
   { n: "1", title: "Anfrage", text: "Du schreibst uns Anlass, Datum, Portionen und deine Wünsche. Fotos als Inspiration sind willkommen." },
@@ -89,8 +88,7 @@ export default function Process() {
   }, []);
 
   return (
-    <section id="atelier" className="relative isolate overflow-x-clip bg-cream py-28 lg:py-40">
-      <LaceFence tone="white" />
+    <section id="atelier" className="relative isolate overflow-x-clip bg-cream pb-28 pt-12 lg:pb-40 lg:pt-20">
       <div className="mx-auto max-w-[1500px] px-5 md:px-10">
         <Reveal>
           <p className="eyebrow">So entsteht deine Torte</p>

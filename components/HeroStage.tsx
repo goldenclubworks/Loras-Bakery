@@ -57,7 +57,7 @@ async function download(q: Quality, onProgress: (p: number) => void, signal: Abo
 /**
  * Die 3D-Torte aus dem Hero. Das Foto der Torte (freigestellt) steht sofort da, das 3D-Modell wird erst nach dem
  * ersten Bild und im Leerlauf geladen und blendet das Foto ab, sobald es fertig kompiliert ist. Ohne WebGL, mit
- * reduzierter Bewegung oder Datensparmodus bleibt es beim Foto. Ziehen dreht die Torte, Scrollen auch.
+ * reduzierter Bewegung oder Datensparmodus bleibt es beim Foto. Die Torte dreht sich ganz langsam, Ziehen dreht sie.
  */
 export default function HeroStage({ children }: { children?: React.ReactNode }) {
   const photo = photos["cake-cutout"];
@@ -135,6 +135,7 @@ export default function HeroStage({ children }: { children?: React.ReactNode }) 
         style={{ pointerEvents: ready ? "auto" : "none", touchAction: "pan-y" }}
         onPointerDown={(e) => {
           drag.dragging = true;
+          drag.yaw = 0;
           last.current = e.clientX;
           e.currentTarget.setPointerCapture(e.pointerId);
         }}

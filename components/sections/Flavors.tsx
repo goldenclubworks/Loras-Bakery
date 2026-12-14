@@ -1,6 +1,5 @@
 import Image from "next/image";
 import { photos, type PhotoId } from "@/lib/photos";
-import Ph from "../Ph";
 import Reveal from "../Reveal";
 import Script from "../Script";
 import Ingredients from "../Ingredients";
@@ -80,8 +79,8 @@ export default function Flavors() {
           <div>
             <p className="font-display text-[1.8rem]">Du hast einen Lieblingsgeschmack im Kopf?</p>
             <p className="mt-1 text-cocoa">Schreib ihn in die Anfrage. Wir finden einen Weg.</p>
-            <p className="mt-3 text-sm">
-              <Ph>Lora: Sortenliste prüfen und ergänzen, Allergene und Sonderwünsche (laktosefrei, glutenfrei …) angeben</Ph>
+            <p className="font-display mt-3 max-w-[52ch] text-[1.05rem] italic leading-relaxed text-cocoa">
+              Allergien oder Sonderwünsche wie laktose- oder glutenfrei? Sag uns Bescheid, wir besprechen, was möglich ist.
             </p>
           </div>
           <a href="#anfrage" className="btn btn-primary shrink-0">

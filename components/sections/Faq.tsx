@@ -1,4 +1,4 @@
-import Divider from "../Divider";
+import LaceFence from "../LaceFence";
 import Reveal from "../Reveal";
 import Script from "../Script";
 
@@ -27,14 +27,14 @@ const faqs = [
 
 export default function Faq() {
   return (
-    <section id="faq" className="relative bg-cream py-28 lg:py-36">
-      <Divider className="absolute inset-x-5 top-0 md:inset-x-10" />
-      <div className="mx-auto grid max-w-[1200px] gap-12 px-5 md:grid-cols-12 md:px-10">
+    <section id="faq" className="relative bg-[linear-gradient(180deg,var(--cream)_calc(100%-10rem),var(--paper))] py-16 md:py-24 lg:py-28">
+      <LaceFence tone="white" />
+      <div className="mx-auto grid max-w-[1200px] gap-8 px-5 md:gap-12 md:grid-cols-12 md:px-10">
         <div className="md:col-span-4">
           <Reveal>
             <p className="eyebrow">Gut zu wissen</p>
           </Reveal>
-          <Reveal as="h2" delay={0.08} className="font-display mt-6 text-[clamp(2.4rem,4.4vw,4rem)] leading-[1]">
+          <Reveal as="h2" delay={0.08} className="font-display mt-4 text-[clamp(2.1rem,4.4vw,4rem)] md:mt-6 leading-[1]">
             Häufige <em className="text-berry">Fragen.</em>
           </Reveal>
           <div className="mt-8 hidden md:block">
@@ -44,15 +44,15 @@ export default function Faq() {
         <div className="md:col-span-8">
           {faqs.map((f, i) => (
             <Reveal key={f.q} delay={i * 0.05}>
-              <details className="group border-b border-choc/15 py-6 first:border-t">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 font-display text-[1.45rem] marker:hidden">
+              <details className="group border-b border-choc/15 py-3 first:border-t md:py-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-[1.15rem] leading-snug marker:hidden md:gap-6 md:text-[1.45rem] md:leading-[inherit]">
                   {f.q}
                   <span className="grid h-10 w-10 shrink-0 place-items-center transition-transform duration-500 [transition-timing-function:var(--ease-out)] group-open:rotate-[135deg]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/ingredients/currant-big.webp" alt="" width={300} height={299} loading="lazy" decoding="async" className="h-8 w-8" draggable={false} />
+                    <img src="/ingredients/currant-big.webp" alt="" width={300} height={299} loading="lazy" decoding="async" className="h-6 w-6 md:h-8 md:w-8" draggable={false} />
                   </span>
                 </summary>
-                <p className="mt-4 max-w-[60ch] text-cocoa">{f.a}</p>
+                <p className="mt-3 max-w-[60ch] text-cocoa md:mt-4">{f.a}</p>
               </details>
             </Reveal>
           ))}

@@ -33,6 +33,8 @@ function Stage({ url, onReady, mobile }: { url: string | null; onReady: () => vo
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
+      // Finger (Scrollen, Ziehen) soll die Bühne nicht mitkippen: Parallaxe nur für Maus und Stift
+      if (e.pointerType === "touch") return;
       pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
       pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
     };

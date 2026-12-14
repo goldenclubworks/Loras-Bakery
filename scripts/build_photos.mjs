@@ -34,8 +34,8 @@ const photos = [
   ["cupcake-shoes", "ref-3.webp", "Zwei Cupcakes mit Keks-Absatzschuhen auf einem silbernen Tortenständer vor grünem Hintergrund", 1400, "50% 55%"],
   ["jelly-slices", "ref-8.webp", "Drei Stücke Obst-Gelee-Torte mit Mandarinen auf silbernem Tortenständer vor grünem Hintergrund", 1400, "50% 55%"],
   ["flake-roses", "ref-12.jpg", "Torte mit Schokoladen-Raspeln und weißen Fondant-Rosen auf Spitzendeckchen", 1400, "50% 50%"],
+  ["lora", "lora-shoot.jpg", "Lora, die Konditorin hinter Loras Bakery, in weißer Bluse", 1500, "50% 30%"],
   // freigestellt (Alpha), ohne Blur-Platzhalter
-  ["lora", "lora-cutout.png", "Lora, die Konditorin hinter Loras Bakery, in weißer Bluse", 1100, "50% 30%", true],
   ["cake-cutout", "cake-cutout.webp", "Zweistöckige Torte in handgespritzter Schokoladen-Spitze mit frischen Beeren und Minze", 1100, "50% 50%", true],
 ];
 

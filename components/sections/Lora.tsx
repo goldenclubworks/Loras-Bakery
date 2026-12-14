@@ -35,24 +35,28 @@ const ingredientsMobile: Ingredient[] = [
 export default function Lora() {
   const p = photos["lora"];
   return (
-    <section id="lora" className="relative isolate overflow-x-clip bg-blush/70 py-28 lg:py-44">
+    <section
+      id="lora"
+      className="relative isolate overflow-x-clip pb-14 pt-24 lg:pb-44 lg:pt-44"
+      // Das Rosa läuft unten weich in die Creme des nächsten Abschnitts aus, ohne harte Kante
+      style={{ background: "linear-gradient(180deg, rgb(235 196 196 / 0.7) calc(100% - 11rem), rgb(235 196 196 / 0.42) calc(100% - 6rem), rgb(235 196 196 / 0.14) calc(100% - 2.5rem), rgb(235 196 196 / 0) calc(100% - 0.25rem))" }}
+    >
       <LaceFence tone="choc" />
       <div className="relative mx-auto grid max-w-[1500px] items-center gap-16 px-5 md:px-10 lg:grid-cols-12">
         <div className="lg:col-span-5">
           <Parallax speed={0.025}>
             <InView className="relative mx-auto w-full max-w-[500px]">
               <div aria-hidden className="absolute -inset-3 rounded-t-[999px] border border-choc/30" />
-              <div
-                className="clip-up relative aspect-[4/5] overflow-hidden rounded-t-[999px]"
-                style={{ background: "radial-gradient(70% 55% at 50% 30%, #f7efe6 0%, #f1d5cf 55%, #e3a9a6 100%)" }}
-              >
+              <div className="clip-up relative aspect-[4/5] overflow-hidden rounded-t-[999px] bg-blush">
                 <Image
                   src={p.src}
                   alt={p.alt}
                   width={p.w}
                   height={p.h}
+                  placeholder="blur"
+                  blurDataURL={p.blur}
                   sizes="(min-width: 1024px) 34vw, 90vw"
-                  className="absolute inset-x-[-4%] bottom-0 h-[96%] w-[108%] max-w-none object-cover object-top"
+                  className="h-full w-full object-cover"
                 />
               </div>
               <div className="absolute -bottom-8 -right-2 z-10 rotate-[-5deg] bg-cream px-6 py-3 shadow-[var(--shadow-soft)] md:-right-10">
@@ -70,7 +74,19 @@ export default function Lora() {
             Hinter jeder Torte steckt <em className="text-berry">Lora.</em>
           </Reveal>
 
-          <div className="mt-10 max-w-[58ch] space-y-5 text-[1.12rem] leading-[1.75] text-cocoa">
+          {/* Mobil: die Geschichte in Kürze */}
+          <Reveal delay={0.14} className="mt-8 max-w-[58ch] space-y-4 text-[1.08rem] leading-[1.7] text-cocoa lg:hidden">
+            <p>
+              Lora kommt aus Russland, wo die Torte der Moment ist, in dem am Tisch alle kurz still werden. Genau dafür backt
+              sie, mit viel Erfahrung und aus Leidenschaft.
+            </p>
+            <p>
+              Ihre Handschrift: Schokoladen-Spitze, Faden für Faden, und einzeln ausgesuchte Früchte. Du sprichst immer direkt
+              mit ihr.
+            </p>
+          </Reveal>
+
+          <div className="mt-10 hidden max-w-[58ch] space-y-5 text-[1.12rem] leading-[1.75] text-cocoa lg:block">
             <Reveal delay={0.14} as="p">
               Lora kommt aus Russland und hat einen Kopf voller Ideen. Wo sie herkommt, ist die Torte kein Nachtisch, sondern
               der Moment, in dem am Tisch alle kurz still werden. Genau dafür backt sie.
@@ -85,7 +101,7 @@ export default function Lora() {
             </Reveal>
           </div>
 
-          <ul className="mt-14 grid gap-x-8 gap-y-8 border-t border-choc/25 pt-8 sm:grid-cols-3">
+          <ul className="mt-14 hidden gap-x-8 gap-y-8 border-t border-choc/25 pt-8 sm:grid-cols-3 lg:grid">
             {pillars.map((x, i) => (
               <Reveal as="li" key={x.t} delay={0.1 + i * 0.08}>
                 <p className="font-display text-[1.45rem] italic leading-snug text-berry">{x.t}</p>
@@ -94,7 +110,7 @@ export default function Lora() {
             ))}
           </ul>
 
-          <Reveal delay={0.2} className="mt-12 flex flex-wrap items-center gap-6">
+          <Reveal delay={0.2} className="mt-9 flex flex-wrap items-center gap-6 lg:mt-12">
             <a href="#anfrage" className="btn btn-primary">
               Erzähl Lora von deinem Anlass
             </a>

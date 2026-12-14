@@ -184,12 +184,12 @@ export const photos = {
   },
   "lora": {
     "id": "lora",
-    "src": "/photos/lora.a06793ee.webp",
+    "src": "/photos/lora.79c30b61.webp",
     "alt": "Lora, die Konditorin hinter Loras Bakery, in weißer Bluse",
-    "w": 1100,
-    "h": 1100,
+    "w": 1200,
+    "h": 1500,
     "pos": "50% 30%",
-    "blur": ""
+    "blur": "data:image/jpeg;base64,/9j/2wBDAA4KCw0LCQ4NDA0QDw4RFiQXFhQUFiwgIRokNC43NjMuMjI6QVNGOj1OPjIySGJJTlZYXV5dOEVmbWVabFNbXVn/2wBDAQ8QEBYTFioXFypZOzI7WVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVn/wAARCAASAA4DASIAAhEBAxEB/8QAFwAAAwEAAAAAAAAAAAAAAAAAAAMFBP/EACAQAAIBBAIDAQAAAAAAAAAAAAEDAgAEBRESQQYiMRT/xAAVAQEBAAAAAAAAAAAAAAAAAAACA//EABkRAAIDAQAAAAAAAAAAAAAAAAABAhExIf/aAAwDAQACEQMRAD8Av5bIGxdFKlBjJ70CdAAVhVk3uQJ/nG+RBG/hpF/KGUuReWrPZY9oEdU+yxbkIM5sO2S5aHVRttl6SXRXisQVu2AevlW7okEaNFFOOAlp/9k="
   },
   "cake-cutout": {
     "id": "cake-cutout",
