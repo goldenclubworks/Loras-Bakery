@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     "blender/**",
     "scripts/**",
     ".venv/**",
+    // gebaute Dateien
+    "public/**",
+    "components/three/cake/berry-cake.js",
   ]),
 ]);
 

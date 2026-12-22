@@ -1,8 +1,8 @@
 # Loras Bakery
 
 Next.js One-Pager (Next 16, React 19, Tailwind 4). Editorial-Look nach dem Brand Board, echte Fotos, Handschrift-Notizen,
-scroll-gesteuerte Früchte, echtes Spitzenband als Übergang und eine 3D-Torte vor einem bewegten Samtvorhang im Hero (three.js,
-lädt erst nach der ersten Eingabe, Foto als Rückfall).
+scroll-gesteuerte Früchte, echtes Spitzenband als Übergang und eine 3D-Beerentorte vor einem bewegten Samtvorhang im Hero (WebGL 2,
+lädt nach dem Seitenaufbau, Foto als Rückfall).
 
 - `pnpm dev` / `pnpm build` / `pnpm start`
 - Kontakt & Mailversand: `.env.example` nach `.env.local` kopieren und ausfüllen.
@@ -16,6 +16,15 @@ lädt erst nach der ersten Eingabe, Foto als Rückfall).
   `LaceBand` (Spitzenband-Übergang), `LaceFence` (gespritzte Schokoladen-Spitze), `Ingredients` (Früchte, siehe unten),
   `Script` / `Sketch` (Handschrift schreibt sich, Linien zeichnen sich), `ClearOnScroll`, `HeroStage` + `three/*` (3D-Hero).
 - GSAP wird erst nach dem ersten Bild nachgeladen (`lib/gsap.ts`), das Anfrageformular erst kurz vor dem Erreichen (`InquiryLazy`).
+
+## 3D-Torte im Hero
+- `components/three/HeroScene.tsx` ist die Bühne (Kamera, Vorhang, Licht), `BerryCake.tsx` stellt Teller und Torte hinein. Die Torte zeichnet
+  sich mit eigenem Renderer in eine durchsichtige Leinwand über der Bühne, im selben Bild und mit derselben Kamera.
+- Geladen werden rund 0,5 MB: `public/models/berry-cake.bin` (Licht, Lage der Früchte) und `berry-cake.worker.js` (lässt die Formen im
+  Hintergrund wachsen), gezeichnet wird mit `components/three/cake/berry-cake.js`. Alle drei sind gebaute Dateien, nicht von Hand ändern;
+  sie gehören zusammen und werden nur gemeinsam ausgetauscht.
+- Stellschrauben: Größe `CM` und Schatten auf dem Teller in `gen/kit.ts`, Höhe `CAKE_Y` in `HeroScene.tsx`, Belichtung, Zusatzlicht,
+  Starthaltung und Drehtempo in `BerryCake.tsx`. Danach das Startbild `assets/refs/cake-berries-cutout.webp` in gleicher Haltung erneuern.
 
 ## Früchte (Scroll-Motion)
 - Loras saubere Ausschnitte liegen in `assets/refs/user/c-*.png`. `node scripts/import_cutouts.mjs [--sheet=bogen.png]` trennt sie,

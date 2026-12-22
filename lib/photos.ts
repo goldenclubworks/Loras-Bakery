@@ -193,10 +193,10 @@ export const photos = {
   },
   "cake-cutout": {
     "id": "cake-cutout",
-    "src": "/photos/cake-cutout.78681cac.webp",
-    "alt": "Zweistöckige Torte in handgespritzter Schokoladen-Spitze mit frischen Beeren und Minze",
+    "src": "/photos/cake-cutout.e7b1a1fb.webp",
+    "alt": "Beerentorte im Schokoladenmantel, dicht belegt mit Erdbeeren, Himbeeren, Heidelbeeren und roten Johannisbeeren, auf einem hellen Teller",
     "w": 1100,
-    "h": 1008,
+    "h": 1100,
     "pos": "50% 50%",
     "blur": ""
   }

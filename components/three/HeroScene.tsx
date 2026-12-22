@@ -1,15 +1,17 @@
 "use client";
 
 import * as THREE from "three";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Environment, Lightformer, PerformanceMonitor } from "@react-three/drei";
-import ModelCake from "./ModelCake";
+import BerryCake, { CAKE_RECT, type CakeEvents } from "./BerryCake";
+import type { GrownCake } from "./cake/berry-cake";
 import Curtain from "./Curtain";
 import { CANVAS_W } from "./stage";
 import { pointer } from "@/lib/pointer";
 
 const damp = THREE.MathUtils.damp;
+const pct = (v: number) => `${v * 100}%`;
 
 /**
  * Maße der Bühne. Die Leinwand ist so groß wie der Bogen plus Überstand (oben 2 %, unten 14 %, Breite 106 %), die Welt wird
@@ -22,13 +24,14 @@ const Y_TOP = 0.7467 * U; // Scheitel des Bogens
 const DIST = 14;
 const CURTAIN_Z = -2.8;
 const K = (DIST - CURTAIN_Z) / DIST; // Perspektiv-Ausgleich für die Tiefe des Vorhangs
-const CAKE_Y = -0.85; // Torte samt Teller steht ganz im Bogen (im weißen Rahmen), nichts ragt über den Bogenfuß hinaus
+const CAKE_Y = -0.6; // Torte samt Teller steht ganz im Bogen (im weißen Rahmen), nichts ragt über den Bogenfuß hinaus
 const CAKE_SCALE = 2.0; // die Torte füllt rund 80 % der Bogenbreite
+const TILT = 0.5; // Blick von schräg oben auf die Torte
 
-function Stage({ url, onReady, mobile }: { url: string | null; onReady: () => void; mobile: boolean }) {
+type Props = CakeEvents & { cake: GrownCake; mobile: boolean };
+
+function Stage({ mobile, ...cake }: Props & { slot: React.RefObject<HTMLDivElement | null>; onRun: (run: boolean) => void }) {
   const tilt = useRef<THREE.Group>(null);
-  const intro = useRef<number | null>(null);
-  const ready = useRef(false);
   const aspectRef = useRef(0);
 
   useEffect(() => {
@@ -46,8 +49,7 @@ function Stage({ url, onReady, mobile }: { url: string | null; onReady: () => vo
     const tl = tilt.current;
     if (!tl) return;
     const dt = Math.min(rawDt, 0.25);
-    if (ready.current && intro.current == null) intro.current = state.clock.elapsedTime;
-    tl.rotation.x = damp(tl.rotation.x, 0.5 + pointer.y * 0.07, 4, dt);
+    tl.rotation.x = damp(tl.rotation.x, TILT + pointer.y * 0.07, 4, dt);
     tl.rotation.z = damp(tl.rotation.z, -pointer.x * 0.045, 4, dt);
     // leichte Kamera-Parallaxe: der Vorhang liegt weiter hinten und wandert dadurch minimal gegen die Torte
     const cam = state.camera as THREE.PerspectiveCamera;
@@ -91,18 +93,9 @@ function Stage({ url, onReady, mobile }: { url: string | null; onReady: () => vo
           shadow-radius={4}
         />
         <directionalLight position={[-4, 3, -2.5]} intensity={1.3} color="#ffe9d0" />
-        <group ref={tilt}>
+        <group ref={tilt} rotation={[TILT, 0, 0]}>
           <group position={[0, -0.5, 0]}>
-            <Suspense fallback={null}>
-              {url && <ModelCake
-                introStart={intro}
-                url={url}
-                onReady={() => {
-                  ready.current = true;
-                  onReady();
-                }}
-              />}
-            </Suspense>
+            <BerryCake {...cake} />
           </group>
         </group>
       </group>
@@ -111,36 +104,43 @@ function Stage({ url, onReady, mobile }: { url: string | null; onReady: () => vo
 }
 
 /** Eigenständiges Canvas im Hero: rendert nur, solange `active` gilt (Hero sichtbar, Tab im Vordergrund). */
-export default function HeroScene({ url, active, onReady, mobile }: { url: string | null; active: boolean; onReady: () => void; mobile: boolean }) {
+export default function HeroScene({ active, ...stage }: Props & { active: boolean }) {
   // Auflösung passt sich der Grafikleistung an: bei schwachen Geräten fällt die Pixeldichte auf 1
   const [dpr, setDpr] = useState<[number, number]>([1, 1.5]);
+  const slot = useRef<HTMLDivElement>(null);
+  // Die Bühne läuft nur, solange die Torte fertig auf der Grafikkarte liegt: sonst würde der noch unsichtbare Vorhang sie aufhalten
+  const [run, setRun] = useState(false);
   return (
-    <Canvas
-      shadows
-      frameloop={active ? "always" : "never"}
-      dpr={dpr}
-      camera={{ fov: 36, position: [0, 0, DIST], near: 0.5, far: 60 }}
-      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
-      onCreated={({ gl }) => {
-        gl.toneMapping = THREE.NeutralToneMapping;
-        gl.toneMappingExposure = 1.05;
-        gl.shadowMap.type = THREE.PCFShadowMap;
-      }}
-      style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
-      aria-hidden
-    >
-      <PerformanceMonitor onDecline={() => setDpr([0.85, 1])} flipflops={2} />
-      <hemisphereLight args={["#fff4e4", "#d9bfa8", 0.55]} />
-      <Environment resolution={512} frames={1}>
-        {/* Studio wie auf einem Foto: große Softbox oben links, zwei lange Streifenlichter (ziehen sich als Glanzlinien über Schokolade und Früchte), warmes Gegenlicht, helle Platte als Bounce von unten */}
-        <Lightformer form="rect" intensity={4.6} color="#fff1e0" position={[-5, 6, 5]} scale={[8, 6, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="rect" intensity={7} color="#fff6ea" position={[-8, 1.5, 3]} scale={[1.1, 9, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="rect" intensity={4} color="#eaf0ff" position={[8, 2, 2]} scale={[1.4, 8, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="rect" intensity={5} color="#ffe2c4" position={[0, 4, -8]} scale={[11, 2.2, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="rect" intensity={2.4} color="#ffd8c4" position={[0, -3, 6]} scale={[10, 2, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="rect" intensity={1.8} color="#fff8ee" position={[0, 9, 0]} scale={[10, 10, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-      </Environment>
-      <Stage url={url} onReady={onReady} mobile={mobile} />
-    </Canvas>
+    <>
+      <Canvas
+        shadows
+        frameloop={active && run ? "always" : "never"}
+        dpr={dpr}
+        camera={{ fov: 36, position: [0, 0, DIST], near: 0.5, far: 60 }}
+        gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = THREE.NeutralToneMapping;
+          gl.toneMappingExposure = 1.05;
+          gl.shadowMap.type = THREE.PCFShadowMap;
+        }}
+        style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+        aria-hidden
+      >
+        <PerformanceMonitor onDecline={() => setDpr([0.85, 1])} flipflops={2} />
+        <hemisphereLight args={["#fff4e4", "#d9bfa8", 0.55]} />
+        <Environment resolution={512} frames={1}>
+          {/* Studio wie auf einem Foto: große Softbox oben links, zwei lange Streifenlichter (ziehen sich als Glanzlinien über Schokolade und Früchte), warmes Gegenlicht, helle Platte als Bounce von unten */}
+          <Lightformer form="rect" intensity={4.6} color="#fff1e0" position={[-5, 6, 5]} scale={[8, 6, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+          <Lightformer form="rect" intensity={7} color="#fff6ea" position={[-8, 1.5, 3]} scale={[1.1, 9, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+          <Lightformer form="rect" intensity={4} color="#eaf0ff" position={[8, 2, 2]} scale={[1.4, 8, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+          <Lightformer form="rect" intensity={5} color="#ffe2c4" position={[0, 4, -8]} scale={[11, 2.2, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+          <Lightformer form="rect" intensity={2.4} color="#ffd8c4" position={[0, -3, 6]} scale={[10, 2, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+          <Lightformer form="rect" intensity={1.8} color="#fff8ee" position={[0, 9, 0]} scale={[10, 10, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+        </Environment>
+        <Stage {...stage} slot={slot} onRun={setRun} />
+      </Canvas>
+      {/* Leinwand der Torte, liegt über Vorhang und Teller */}
+      <div ref={slot} aria-hidden className="pointer-events-none absolute" style={{ left: pct(CAKE_RECT.x), top: pct(CAKE_RECT.y), width: pct(CAKE_RECT.w), height: pct(CAKE_RECT.h) }} />
+    </>
   );
 }

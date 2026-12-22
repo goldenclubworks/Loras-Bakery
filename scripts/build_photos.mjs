@@ -36,7 +36,8 @@ const photos = [
   ["flake-roses", "ref-12.jpg", "Torte mit Schokoladen-Raspeln und weißen Fondant-Rosen auf Spitzendeckchen", 1400, "50% 50%"],
   ["lora", "lora-shoot.jpg", "Lora, die Konditorin hinter Loras Bakery, in weißer Bluse", 1500, "50% 30%"],
   // freigestellt (Alpha), ohne Blur-Platzhalter
-  ["cake-cutout", "cake-cutout.webp", "Zweistöckige Torte in handgespritzter Schokoladen-Spitze mit frischen Beeren und Minze", 1100, "50% 50%", true],
+  // Startbild der 3D-Torte (components/three/BerryCake.tsx) in genau derselben Haltung; das Foto der früheren Torte liegt weiter in assets/refs/cake-cutout.webp
+  ["cake-cutout", "cake-berries-cutout.webp", "Beerentorte im Schokoladenmantel, dicht belegt mit Erdbeeren, Himbeeren, Heidelbeeren und roten Johannisbeeren, auf einem hellen Teller", 1100, "50% 50%", true],
 ];
 
 const manifest = {};
