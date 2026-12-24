@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beerentorte in 3D</title>
+<meta name="claude:search" content="Interactive 3D viewer for a berry cake captured as a Gaussian splat. Drag to turn the cake, pinch or scroll to zoom, jump to top, side and close-up views, and switch the background between blush, cream and plum. Full-screen stage with a photorealistic cake on a striped tray. Also known as: splat preview, 3DGS viewer, 3D photo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light;--bg:#ebc4c4;--glow:#f8e6e2;--ink:#4a2e24;--chip:#f7efe6;--on:#b8223a;--shade:.42}
+:root[data-ground=cream]{--bg:#f0e4d6;--glow:#fbf6ef}
+:root[data-ground=plum]{color-scheme:dark;--bg:#3c1e34;--glow:#6b3a5c;--ink:#f7efe6;--chip:#54304a;--on:#ebc4c4;--shade:.6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:radial-gradient(circle at 50% 46%,var(--glow),var(--bg) 68%) var(--bg);color:var(--ink);font:400 16px/1.45 Jost,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:0}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{box-shadow:inset 0 0 0 3px var(--on)}
+header{position:fixed;top:0;left:0;right:0;padding:18px 20px;pointer-events:none}
+header p{transition:opacity .5s}
+header.used p{opacity:0}
+h1{margin:0;font:500 clamp(32px,6vw,48px)/1.05 "Bodoni Moda","Bodoni 72",Didot,serif}
+p{margin:6px 0 0;max-width:34ch}
+nav{position:fixed;left:16px;right:16px;bottom:16px}
+nav,nav div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+button{height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--chip);color:var(--ink);font:500 16px/1 Jost,system-ui,sans-serif;cursor:pointer}
+button[aria-pressed=true]{background:var(--on);color:var(--chip)}
+button:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+.sw{width:44px;padding:0!important;background:none;display:grid;place-items:center}
+.sw i{width:28px;height:28px;border-radius:50%;border:2px solid var(--ink)}
+.sw[aria-pressed=true]{background:none}
+.sw[aria-pressed=true] i{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ink)}
+#load{position:fixed;left:50%;top:50%;width:min(280px,70vw);transform:translate(-50%,-50%);text-align:center}
+#load p{max-width:none}
+#bar{height:6px;border-radius:3px;background:var(--chip);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--on)}
+@media(max-width:480px){nav div{gap:6px}button{padding:0 11px}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="3D-Modell der Beerentorte. Pfeiltasten drehen, Plus und Minus zoomen."></canvas>
+<header><h1>Beerentorte</h1><p>Ziehen dreht, zwei Finger oder Mausrad zoomen.</p></header>
+<div id="load" role="status"><div id="bar"><i></i></div><p id="msg">Torte wird geladen</p></div>
+<script>/* Fortschritt, während die Seite mit den Tortendaten ankommt */
+{ const total = __TOTAL__, bar = document.querySelector('#bar i'), t = setInterval(() => { const g = document.documentElement.textContent.length; bar.style.width = Math.min(100, g / total * 100) + '%'; if (g >= total * .98 || document.readyState !== 'loading') clearInterval(t); }, 150); }</script>
+<nav aria-label="Ansicht">
+  <div>
+  <button id="spin" aria-pressed="false">Drehen</button>
+  <button id="v-start">Ganz</button>
+  <button id="v-top">Oben</button>
+  <button id="v-side">Seite</button>
+  <button id="v-near">Nah</button>
+  </div>
+  <div>
+  <button class="sw" id="g-blush" aria-label="Hintergrund Rosé"><i style="background:#ebc4c4"></i></button>
+  <button class="sw" id="g-cream" aria-label="Hintergrund Creme"><i style="background:#f7efe6"></i></button>
+  <button class="sw" id="g-plum" aria-label="Hintergrund Pflaume"><i style="background:#3c1e34"></i></button>
+  </div>
+</nav>
+<script type="text/plain" id="splat">__DATA__</script>
+<script>
+{
+const $ = id => document.getElementById(id), cv = $('c'), root = document.documentElement;
+const RAD = Math.PI / 180, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Hintergrund ---------- */
+const grounds = ['blush', 'cream', 'plum'];
+function ground(g) {
+  root.dataset.ground = g;
+  for (const x of grounds) $('g-' + x).setAttribute('aria-pressed', x === g);
+  shade = parseFloat(getComputedStyle(root).getPropertyValue('--shade')); dirty = true;
+}
+let shade = .4, dirty = true;
+const night = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+for (const g of grounds) $('g-' + g).onclick = () => ground(g);
+
+/* ---------- Kamera ---------- */
+const FOV = 34 * RAD, HOME = { az: 28, el: 27, d: 1, x: 0, y: -.04, z: 0 };   // d = Vielfaches des Abstands, bei dem alles ins Bild passt
+const views = {
+  start: HOME,
+  top: { az: 0, el: 88, d: 1.02, x: 0, y: 0, z: 0 },
+  side: { az: 0, el: 13, d: 1, x: 0, y: -.04, z: 0 },
+  near: { az: 118, el: 35, d: .4, x: .62, y: .16, z: -.1 },
+};
+const cam = { ...HOME }, vel = { az: 0, el: 0 };
+let fly = null, spin = !calm, lastMove = 0;
+let foot = 120;   // Höhe der Knopfleiste: die Torte sitzt mittig im freien Platz darüber
+const fit = () => { const free = Math.max(.45 * innerHeight, innerHeight - foot - 24), half = Math.atan(Math.tan(FOV / 2) * Math.min(free * 1.35, innerWidth) / innerHeight); return 1.2 / Math.sin(half); };
+const setSpin = s => { spin = s; $('spin').setAttribute('aria-pressed', s); };
+function go(v) { setSpin(false); document.querySelector('header').classList.add('used'); vel.az = vel.el = 0; const to = { ...v }; to.az += Math.round((cam.az - to.az) / 360) * 360; if (calm) { Object.assign(cam, to); dirty = true; } else fly = { from: { ...cam }, to, t: 0 }; }
+$('spin').onclick = () => setSpin(!spin);
+for (const k in views) $('v-' + k).onclick = () => go(views[k]);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function limit() { cam.el = clamp(cam.el, 4, 89); cam.d = clamp(cam.d, .24, 2.2); cam.x = clamp(cam.x, -1, 1); cam.y = clamp(cam.y, -.35, .4); cam.z = clamp(cam.z, -.8, .8); }
+
+const ptr = new Map(); let pinch = 0, mid = null;
+function pan(dx, dy) { const s = 2 * Math.tan(FOV / 2) * cam.d * fit() / innerHeight, a = cam.az * RAD, e = cam.el * RAD; cam.x -= (Math.cos(a) * dx + Math.sin(a) * Math.sin(e) * dy) * s; cam.z -= (-Math.sin(a) * dx + Math.cos(a) * Math.sin(e) * dy) * s; cam.y += Math.cos(e) * dy * s; }
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, e); fly = null; vel.az = vel.el = 0; setSpin(false); pinch = 0; mid = null; document.querySelector('header').classList.add('used'); });
+cv.addEventListener('pointermove', e => {
+  const p = ptr.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.clientX, dy = e.clientY - p.clientY; ptr.set(e.pointerId, e);
+  if (ptr.size === 1) {
+    if (e.shiftKey || e.buttons === 2) pan(dx, dy);
+    else { const k = .32 * Math.min(1, .35 + cam.d * .65); cam.az -= dx * k; cam.el += dy * k; vel.az = -dx * k; vel.el = dy * k; }
+  } else if (ptr.size === 2) {
+    const [a, b] = [...ptr.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), m = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
+    if (pinch) { cam.d *= pinch / d; pan(m[0] - mid[0], m[1] - mid[1]); } pinch = d; mid = m;
+  }
+  limit(); dirty = true; lastMove = performance.now();
+});
+const up = e => { ptr.delete(e.pointerId); pinch = 0; mid = null; if (performance.now() - lastMove > 60) vel.az = vel.el = 0; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('dblclick', () => go(HOME));
+cv.addEventListener('wheel', e => { e.preventDefault(); fly = null; cam.d *= Math.exp(clamp(e.deltaY, -120, 120) * (e.ctrlKey ? .008 : .0016)); limit(); dirty = true; lastMove = performance.now(); }, { passive: false });
+cv.addEventListener('keydown', e => {
+  const m = { ArrowLeft: ['az', -6], ArrowRight: ['az', 6], ArrowUp: ['el', 5], ArrowDown: ['el', -5] }[e.key];
+  if (m) cam[m[0]] += m[1]; else if (e.key === '+' || e.key === '=') cam.d *= .88; else if (e.key === '-') cam.d *= 1.14; else return;
+  e.preventDefault(); setSpin(false); fly = null; limit(); dirty = true; lastMove = performance.now();
+});
+const measure = () => { foot = innerHeight - document.querySelector('nav').getBoundingClientRect().top; dirty = true; };
+addEventListener('resize', measure);
+
+/* ---------- WebGL ---------- */
+const VS = `#version 300 es
+precision highp float; precision highp int; precision highp usampler2D;
+uniform usampler2D data; uniform mat3 rot; uniform vec3 eye; uniform vec2 view; uniform float f, lift;
+in vec2 corner; in uint id; out vec4 col; out vec2 q;
+void main(){
+  ivec2 t = ivec2(int(id % 682u) * 3, int(id / 682u));
+  uvec4 a = texelFetch(data, t, 0); vec4 b = uintBitsToFloat(texelFetch(data, t + ivec2(1,0), 0)); vec4 d = uintBitsToFloat(texelFetch(data, t + ivec2(2,0), 0));
+  vec3 p = rot * (uintBitsToFloat(a.xyz) - eye); float z = -p.z;               // rot: Welt -> Kamera, Blick entlang -z
+  if (z < .05) { gl_Position = vec4(0,0,2,1); return; }
+  mat3 S = rot * mat3(b.x,b.y,b.z, b.y,b.w,d.x, b.z,d.x,d.y) * transpose(rot);
+  float g = f / z; vec3 jx = vec3(g, 0, g * p.x / z), jy = vec3(0, g, g * p.y / z);
+  float xx = dot(jx, S * jx) + .12, xy = dot(jx, S * jy), yy = dot(jy, S * jy) + .12;
+  float m = .5 * (xx + yy), r = length(vec2(.5 * (xx - yy), xy)), l1 = m + r, l2 = max(m - r, .06);
+  vec2 e = abs(xy) < 1e-5 ? (xx >= yy ? vec2(1,0) : vec2(0,1)) : normalize(vec2(xy, l1 - xx));
+  float al = float(a.w >> 24) / 255.; vec2 c = p.xy * g; q = corner * sqrt(clamp(2. * log(al * 400.), .5, 8.));
+  vec2 o = c + q.x * min(sqrt(l1), 900.) * e + q.y * sqrt(l2) * vec2(e.y, -e.x);
+  col = vec4(uvec4(a.w, a.w >> 8, a.w >> 16, a.w >> 24) & 255u) / 255.;
+  gl_Position = vec4(o * 2. / view + vec2(0, lift), 0, 1);
+}`;
+const FS = `#version 300 es
+precision highp float; in vec4 col; in vec2 q; out vec4 o;
+void main(){ float r = dot(q, q); if (r > 8.) discard; float a = col.a * exp(-.5 * r); o = vec4(col.rgb * a, a); }`;
+// weicher Schatten auf der Standfläche
+const VS2 = `#version 300 es
+precision highp float; uniform mat3 rot; uniform vec3 eye; uniform vec2 view; uniform float f, lift; in vec2 corner; out vec2 g;
+void main(){ g = corner * vec2(1.9, 1.7); vec3 p = rot * (vec3(g.x, -.372, g.y) - eye); gl_Position = vec4(p.xy * f * 2. / view - vec2(0, lift) * p.z, 0, -p.z); }`;
+const FS2 = `#version 300 es
+precision highp float; in vec2 g; out vec4 o; uniform float shade;
+void main(){ vec2 q = abs(g) - vec2(.62, .40); float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .24; float a = shade * (.62 * exp(-pow(max(d, 0.) / .10, 1.3)) + .38 * exp(-pow(max(d, 0.) / .42, 1.6))); o = vec4(vec3(.16, .07, .08) * a, a); }`;
+// Nachschärfen beim Heranzoomen: Lokalkontrast, begrenzt auf Min/Max der Nachbarn (keine Halos)
+const VS3 = `#version 300 es
+precision highp float; in vec2 corner; void main(){ gl_Position = vec4(corner, 0, 1); }`;
+const FS3 = `#version 300 es
+precision highp float; uniform sampler2D img; uniform vec2 px; uniform float st, amt; out vec4 o;
+void main(){ vec2 u = gl_FragCoord.xy * px, d = px * st; vec4 c = texture(img, u), s = vec4(0), lo = c, hi = c; float w = 0.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 t = texture(img, u + vec2(x, y) * d); float k = (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); s += t * k; w += k; lo = min(lo, t); hi = max(hi, t); }
+  vec4 m = .2 * (hi - lo), v = clamp(c + amt * (c - s / w), lo - m, hi + m); v.a = clamp(v.a, 0., 1.); o = vec4(clamp(v.rgb, 0., v.a), v.a); }`;
+let P3, U3, fbo, ftex, fw = 0, fh = 0;
+let gl, P1, P2, U1, U2, idBuf, tex = null, count = 0, order = null, lost = false;
+function prog(v, s, names) {
+  const p = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, s]]) { const h = gl.createShader(t); gl.shaderSource(h, src); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
+  gl.bindAttribLocation(p, 0, 'corner'); gl.bindAttribLocation(p, 1, 'id'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  return [p, Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]))];
+}
+function initGL() {
+  gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'high-performance' });
+  if (!gl) throw Error('webgl2');
+  [P1, U1] = prog(VS, FS, ['data', 'rot', 'eye', 'view', 'f', 'lift']); [P2, U2] = prog(VS2, FS2, ['rot', 'eye', 'view', 'f', 'lift', 'shade']); [P3, U3] = prog(VS3, FS3, ['img', 'px', 'st', 'amt']); fbo = gl.createFramebuffer(); ftex = gl.createTexture(); fw = 0;
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  idBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, idBuf); gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 0, 0); gl.vertexAttribDivisor(1, 1);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
+  if (tex) upload();
+}
+function upload() {
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, 2046, tex.length / 4 / 2046, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, tex);
+  if (order) { gl.bindBuffer(gl.ARRAY_BUFFER, idBuf); gl.bufferData(gl.ARRAY_BUFFER, order, gl.DYNAMIC_DRAW); }
+  dirty = true;
+}
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+cv.addEventListener('webglcontextrestored', () => { lost = false; initGL(); });
+
+/* ---------- Daten: eigenes Kompaktformat (sortiert, 16-Bit-Positionen, gzip) ---------- */
+function unpack(buf) {
+  const h = new DataView(buf), n = count = h.getUint32(4, true), f = k => h.getFloat32(8 + 4 * k, true), B = new Uint8Array(buf, 40), pl = k => B.subarray(k * n, k * n + n);
+  tex = new Uint32Array(2046 * Math.ceil(n / 682) * 4); const T = new Float32Array(tex.buffer), pos = new Float32Array(n * 3), P = Array.from({ length: 20 }, (_, k) => pl(k)), sl = f(6), ss = (f(7) - sl) / 255, ex = new Float32Array(256), Q = new Float32Array(4);
+  for (let i = 0; i < 256; i++) ex[i] = Math.exp(sl + i * ss);
+  for (let j = 0; j < 3; j++) { const lo = f(j), st = (f(3 + j) - lo) / 65535, a = P[3 * j], b = P[3 * j + 1], c = P[3 * j + 2], sg = j ? -1 : 1; let v = 0; for (let i = 0; i < n; i++) { const z = a[i] | b[i] << 8 | c[i] << 16; v += (z >>> 1) ^ -(z & 1); pos[i * 3 + j] = sg * (lo + v * st); } }   // Datei hat -y oben: um 180° um x drehen
+  let g = 0, r = 0, b = 0;
+  for (let i = 0; i < n; i++) {
+    g = g + P[9][i] & 255; r = r + P[10][i] & 255; b = b + P[11][i] & 255; const o = i * 12; T[o] = pos[i * 3]; T[o + 1] = pos[i * 3 + 1]; T[o + 2] = pos[i * 3 + 2]; tex[o + 3] = (r + g & 255 | g << 8 | (b + g & 255) << 16 | P[12][i] << 24) >>> 0;
+    const m = P[16][i]; let e = 1; for (let k = 0, t = 17; k < 4; k++) if (k !== m) { const v = (P[t++][i] / 255 - .5) * 1.41421356; Q[k] = v; e -= v * v; } Q[m] = Math.sqrt(Math.max(0, e)); const n1 = 1 / Math.hypot(Q[0], Q[1], Q[2], Q[3]), x = Q[0] * n1, y = Q[1] * n1, z = Q[2] * n1, w = Q[3] * n1, s0 = ex[P[13][i]], s1 = ex[P[14][i]], s2 = ex[P[15][i]];
+    const m0 = (1 - 2 * (y * y + z * z)) * s0, m1 = 2 * (x * y - w * z) * s1, m2 = 2 * (x * z + w * y) * s2, m3 = 2 * (x * y + w * z) * s0, m4 = (1 - 2 * (x * x + z * z)) * s1, m5 = 2 * (y * z - w * x) * s2, m6 = 2 * (x * z - w * y) * s0, m7 = 2 * (y * z + w * x) * s1, m8 = (1 - 2 * (x * x + y * y)) * s2;
+    T[o + 4] = m0 * m0 + m1 * m1 + m2 * m2; T[o + 5] = -(m0 * m3 + m1 * m4 + m2 * m5); T[o + 6] = -(m0 * m6 + m1 * m7 + m2 * m8); T[o + 7] = m3 * m3 + m4 * m4 + m5 * m5; T[o + 8] = m3 * m6 + m4 * m7 + m5 * m8; T[o + 9] = m6 * m6 + m7 * m7 + m8 * m8;
+  }
+  return pos;
+}
+// Sortierung von hinten nach vorn in einem eigenen Thread
+const sorter = new Worker(URL.createObjectURL(new Blob([`let P,n,k,H=new Uint32Array(65537);
+onmessage=e=>{if(e.data.pos){P=e.data.pos;n=P.length/3;k=new Uint16Array(n);return}
+const [x,y,z]=e.data.dir;let lo=1e9,hi=-1e9;const D=new Float32Array(n);for(let i=0,j=0;i<n;i++,j+=3){const d=D[i]=P[j]*x+P[j+1]*y+P[j+2]*z;if(d<lo)lo=d;if(d>hi)hi=d}
+const s=65535/(hi-lo);H.fill(0);for(let i=0;i<n;i++){k[i]=(hi-D[i])*s;H[k[i]+1]++}for(let i=0;i<65536;i++)H[i+1]+=H[i];const O=new Uint32Array(n);for(let i=0;i<n;i++)O[H[k[i]]++]=i;postMessage(O,[O.buffer])}`], { type: 'text/javascript' })));
+let busy = false, sorted = null;
+sorter.onmessage = e => { order = e.data; busy = false; if (!lost) { gl.bindBuffer(gl.ARRAY_BUFFER, idBuf); gl.bufferData(gl.ARRAY_BUFFER, order, gl.DYNAMIC_DRAW); } if (!$('load').hidden) { $('load').hidden = true; setSpin(spin); } dirty = true; };
+
+/* ---------- Bild ---------- */
+let q = 1, sum = 0, n = 0, prev = 0, sharp = false;   // q: Auflösung in Bewegung, passt sich dem Gerät an
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(50, now - prev); prev = now; if (!count || lost) return;
+  let moving = ptr.size > 0 && now - lastMove < 200;
+  if (fly) { fly.t = Math.min(1, fly.t + dt / 900); const e = 1 - (1 - fly.t) ** 3; for (const k in fly.to) cam[k] = fly.from[k] + (fly.to[k] - fly.from[k]) * e; if (fly.t === 1) fly = null; moving = true; }
+  else if (spin) { cam.az += dt * .013; moving = true; }
+  else if (!ptr.size && Math.abs(vel.az) + Math.abs(vel.el) > .02) { cam.az += vel.az; cam.el += vel.el; const k = Math.pow(.92, dt / 16.7); vel.az *= k; vel.el *= k; limit(); moving = true; }
+  if (now - lastMove < 160) moving = true;
+  if (!moving && !dirty && sharp) return;
+  if (moving) { sum += dt; if (++n === 12) { const a = sum / n; if (a > 26) q = Math.max(.7, q * .9); else if (a < 18.5) q = Math.min(1, q * 1.06); sum = n = 0; } } else sum = n = 0;
+  dirty = false; sharp = !moving; draw(moving ? q : 1);
+}
+function draw(scale) {
+  const px = Math.min(devicePixelRatio || 1, 3, Math.sqrt(6.5e6 / (innerWidth * innerHeight))) * scale, w = Math.max(1, Math.round(innerWidth * px)), h = Math.max(1, Math.round(innerHeight * px));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const a = cam.az * RAD, e = cam.el * RAD, sa = Math.sin(a), ca = Math.cos(a), se = Math.sin(e), ce = Math.cos(e), D = cam.d * fit(), b = [sa * ce, se, ca * ce];
+  const eye = [cam.x + b[0] * D, cam.y + b[1] * D, cam.z + b[2] * D], r = [ca, 0, -sa], u = [-sa * se, ce, -ca * se], f = .5 * h / Math.tan(FOV / 2);
+  const rot = new Float32Array([r[0], u[0], b[0], r[1], u[1], b[1], r[2], u[2], b[2]]);
+  if (!busy && (!sorted || sorted[0] * b[0] + sorted[1] * b[1] + sorted[2] * b[2] < .99999)) { busy = true; sorted = b; sorter.postMessage({ dir: [-b[0], -b[1], -b[2]] }); }
+  document.querySelector('header').style.opacity = clamp((cam.d - .5) / .25, 0, 1);
+  if (!order) return;
+  const zoom = f / D / 1000, amt = .8 * clamp((zoom - .55) / .8, 0, 1);   // 1000 Bildpunkte je Einheit = Auflösung der 2K-Vorlagen
+  gl.activeTexture(gl.TEXTURE0);
+  if (amt > 0) {
+    if (fw !== w || fh !== h) { fw = w; fh = h; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ftex, 0); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT);
+  const set = U => { gl.uniformMatrix3fv(U.rot, false, rot); gl.uniform3fv(U.eye, eye); gl.uniform2f(U.view, w, h); gl.uniform1f(U.f, f); gl.uniform1f(U.lift, foot / innerHeight * clamp((cam.d - .3) / .4, 0, 1)); };
+  if (eye[1] > -.36) { gl.useProgram(P2); set(U2); gl.uniform1f(U2.shade, shade); gl.disableVertexAttribArray(1); gl.vertexAttribI4ui(1, 0, 0, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  gl.useProgram(P1); set(U1); gl.enableVertexAttribArray(1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  if (amt > 0) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.BLEND); gl.useProgram(P3); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex); gl.uniform1i(U3.img, 1); gl.uniform2f(U3.px, 1 / w, 1 / h); gl.uniform1f(U3.st, clamp(zoom * 1.4, 1, 4)); gl.uniform1f(U3.amt, amt); gl.disableVertexAttribArray(1); gl.vertexAttribI4ui(1, 0, 0, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.enable(gl.BLEND); }
+}
+
+/* ---------- Start ---------- */
+async function start() {
+  ground(night() ? 'plum' : 'blush'); measure(); initGL();
+  const raw = atob($('splat').textContent.trim()), by = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) by[i] = raw.charCodeAt(i); $('splat').remove(); const bin = new Blob([by]);
+  const all = await new Response(bin.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const pos = unpack(all); upload(); sorter.postMessage({ pos }, [pos.buffer]); prev = performance.now(); requestAnimationFrame(frame);
+}
+start().catch(e => { console.error(e); $('bar').hidden = true; $('msg').textContent = e.message === 'webgl2' ? 'Dieser Browser kann kein WebGL 2. Bitte in Safari oder Chrome öffnen.' : 'Die Torte konnte nicht geladen werden. Bitte die Seite neu laden.'; });
+}
+</script>
+</body>
+</html>

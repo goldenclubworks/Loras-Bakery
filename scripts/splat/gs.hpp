@@ -32,7 +32,7 @@ template <class T> struct AVec {  // 64-byte aligned growable buffer
 enum { PX, PY, PZ, S0, S1, S2, QW, QX, QY, QZ, OP, CR, CG, CB, NP };
 struct Params { AVec<float> a[NP]; size_t n = 0; void resize(size_t m) { for (auto& v : a) v.resize(m); n = m; } void zero() { for (auto& v : a) v.zero(); } };
 
-struct Cam { float R[9], t[3], fx, fy, cx, cy; int w, h; };
+struct Cam { float R[9], t[3], fx, fy, cx, cy; int w, h; float tw[6] = {0, 0, 0, 0, 0, 0}; };  // tw: camera twist over the frame height (rolling shutter)
 
 static inline __m512 expneg(__m512 x) {  // exp(x), x in [-~20,0]
   const __m512 l2e = _mm512_set1_ps(1.44269504088896341f);
@@ -44,8 +44,8 @@ static inline __m512 expneg(__m512 x) {  // exp(x), x in [-~20,0]
 }
 static inline float sigm(float x) { return 1.f / (1.f + std::exp(-x)); }
 
-struct Proj { float mx, my, p00, p01, p11, z, op, c[3]; float xc[3]; float R[9]; float M[6], U[6], V[6]; float s[3]; int tx0, tx1, ty0, ty1; uint32_t id, slot0; };
-struct SlotGrad { float c[3], o, g00, g01, g11, mx, my, pad; };
+struct Proj { float mx, my, p00, p01, p11, z, op, c[3]; float xc[3]; float R[9]; float M[6], U[6], V[6]; float s[3]; int tx0, tx1, ty0, ty1; float rs; uint32_t id, slot0, ns; };
+struct SlotGrad { float c[3], o, g00, g01, g11, mx, my, w; };
 struct Rec { __m512 al, T; };
 struct Hdr { uint32_t slot, rec; int y0, y1; };
 
@@ -53,7 +53,10 @@ struct Hdr { uint32_t slot, rec; int y0, y1; };
 #define CUTV 8.f
 #endif
 static const float CUT = CUTV;  // r^2 cutoff: identical to the .splat web viewers
-static const float LOWPASS = 0.3f;
+#ifndef LP
+#define LP 0.3f
+#endif
+static const float LOWPASS = LP;  // pixel filter variance
 
 struct Renderer {
   std::vector<Proj> pr; std::vector<uint32_t> order, tmp; std::vector<float> depth; std::vector<uint32_t> keys, keys2;
@@ -61,6 +64,10 @@ struct Renderer {
   AVec<float> img[3], gimg[3], acc; int W, H, S; float bg[3] = {0, 0, 0};
   bool usePix = false; AVec<float> bgi[3], occ;  // optional per-pixel background colour + occluder depth (camera z)
   struct TLS { std::vector<uint32_t> vis; std::vector<uint32_t> cnt; AVec<Rec> rec; std::vector<Hdr> hdr; };
+  std::vector<uint8_t> act; std::vector<uint32_t> ii;  // optional tile mask + its integral image
+  void setActive() { ii.assign((size_t)(TW + 1) * (TH + 1), 0); for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) ii[(size_t)(y + 1) * (TW + 1) + x + 1] = act[(size_t)y * TW + x] + ii[(size_t)y * (TW + 1) + x + 1] + ii[(size_t)(y + 1) * (TW + 1) + x] - ii[(size_t)y * (TW + 1) + x]; }
+  bool on(int t) const { return act.empty() || act[t]; }
+  std::vector<float> *imp = nullptr, *gacc = nullptr, *vis = nullptr; double pose2[6];
   std::vector<TLS> tls; std::vector<uint8_t> visFlag;
   Renderer() { tls.resize(omp_get_max_threads()); }
 
@@ -75,6 +82,7 @@ struct Renderer {
         for (int k = 0; k < 3; k++) q.xc[k] = c.R[3 * k] * X + c.R[3 * k + 1] * Y + c.R[3 * k + 2] * Z + c.t[k];
         float z = q.xc[2]; if (!(z > 0.02f)) continue;
         float iz = 1 / z; q.mx = c.fx * q.xc[0] * iz + c.cx; q.my = c.fy * q.xc[1] * iz + c.cy;
+        q.rs = std::min(.6f, std::max(-.6f, q.my / c.h - .5f)); { const float* w = c.tw; float x = q.xc[0], y = q.xc[1]; q.xc[0] += q.rs * (w[0] + w[4] * z - w[5] * y); q.xc[1] += q.rs * (w[1] + w[5] * x - w[3] * z); q.xc[2] += q.rs * (w[2] + w[3] * y - w[4] * x); z = q.xc[2]; iz = 1 / z; q.mx = c.fx * q.xc[0] * iz + c.cx; q.my = c.fy * q.xc[1] * iz + c.cy; }
         if (q.mx < -c.w || q.mx > 2 * c.w || q.my < -c.h || q.my > 2 * c.h) continue;
         q.op = sigm(P.a[OP][i]); if (q.op < 1.f / 512) continue;
         float w = P.a[QW][i], x = P.a[QX][i], y = P.a[QY][i], zz = P.a[QZ][i]; float in = 1 / std::sqrt(w * w + x * x + y * y + zz * zz); w *= in; x *= in; y *= in; zz *= in;
@@ -90,6 +98,7 @@ struct Renderer {
         int x0 = (int)std::floor(q.mx - ex), x1 = (int)std::ceil(q.mx + ex), y0 = (int)std::floor(q.my - ey), y1 = (int)std::ceil(q.my + ey);
         if (x1 < 0 || y1 < 0 || x0 >= c.w || y0 >= c.h) continue;
         q.tx0 = std::max(x0, 0) >> 4; q.tx1 = std::min(x1, c.w - 1) >> 4; q.ty0 = std::max(y0, 0) >> 4; q.ty1 = std::min(y1, c.h - 1) >> 4;
+        if (act.size()) { const int A = TW + 1; q.ns = ii[(q.ty1 + 1) * A + q.tx1 + 1] - ii[q.ty0 * A + q.tx1 + 1] - ii[(q.ty1 + 1) * A + q.tx0] + ii[q.ty0 * A + q.tx0]; if (!q.ns) continue; } else q.ns = (q.tx1 - q.tx0 + 1) * (q.ty1 - q.ty0 + 1);
         q.z = z; for (int k = 0; k < 3; k++) q.c[k] = P.a[CR + k][i]; q.id = (uint32_t)i; out.push_back(q);
       }
     }
@@ -132,15 +141,15 @@ struct Renderer {
   void bin(int w, int h) {
     W = w; H = h; S = (w + 15) / 16 * 16; TW = S / 16; TH = (h + 15) / 16; const int nt = omp_get_max_threads(); int NT = TW * TH; size_t n = pr.size();
     std::vector<uint32_t> cnt((size_t)nt * NT, 0); uint32_t s = 0;
-    for (size_t k = 0; k < n; k++) { Proj& q = pr[order[k]]; q.slot0 = s; s += (q.tx1 - q.tx0 + 1) * (q.ty1 - q.ty0 + 1); }
+    for (size_t k = 0; k < n; k++) { Proj& q = pr[order[k]]; q.slot0 = s; s += q.ns; }
     slotOf.resize(s); slotG.resize(s); sg.resize(s); tileStart.assign(NT + 1, 0);
 #pragma omp parallel num_threads(nt)
     { int t = omp_get_thread_num(); size_t a = n * t / nt, b = n * (t + 1) / nt; uint32_t* C = &cnt[(size_t)t * NT];
-      for (size_t k = a; k < b; k++) { const Proj& q = pr[order[k]]; for (int y = q.ty0; y <= q.ty1; y++) for (int x = q.tx0; x <= q.tx1; x++) C[y * TW + x]++; }
+      for (size_t k = a; k < b; k++) { const Proj& q = pr[order[k]]; for (int y = q.ty0; y <= q.ty1; y++) for (int x = q.tx0; x <= q.tx1; x++) if (on(y * TW + x)) C[y * TW + x]++; }
 #pragma omp barrier
 #pragma omp single
       { uint32_t s = 0; for (int d = 0; d < NT; d++) { tileStart[d] = s; for (int q = 0; q < nt; q++) { uint32_t c = cnt[(size_t)q * NT + d]; cnt[(size_t)q * NT + d] = s; s += c; } } tileStart[NT] = s; }
-      for (size_t k = a; k < b; k++) { const Proj& q = pr[order[k]]; uint32_t j = q.slot0; for (int y = q.ty0; y <= q.ty1; y++) for (int x = q.tx0; x <= q.tx1; x++) { uint32_t p = C[y * TW + x]++; slotG[p] = order[k]; slotOf[j++] = p; } } }
+      for (size_t k = a; k < b; k++) { const Proj& q = pr[order[k]]; uint32_t j = q.slot0; for (int y = q.ty0; y <= q.ty1; y++) for (int x = q.tx0; x <= q.tx1; x++) if (on(y * TW + x)) { uint32_t p = C[y * TW + x]++; slotG[p] = order[k]; slotOf[j++] = p; } } }
     for (int c = 0; c < 3; c++) { img[c].resize((size_t)S * TH * 16); gimg[c].resize((size_t)S * TH * 16); } acc.resize((size_t)S * TH * 16);
   }
 
@@ -175,30 +184,30 @@ struct Renderer {
     const __m512 one = _mm512_set1_ps(1), px = _mm512_add_ps(ramp, _mm512_set1_ps(tx * 16 + 0.5f)); __m512 Sf[3][16], G[3][16]; __mmask16 cm = (tx * 16 + 16 <= W) ? 0xffff : (__mmask16)((1u << (W - tx * 16)) - 1);
     for (int r = 0; r < 16; r++) { size_t o = (size_t)(ty * 16 + r) * S + tx * 16; for (int c = 0; c < 3; c++) { Sf[c][r] = usePix ? _mm512_load_ps(&bgi[c][o]) : _mm512_set1_ps(bg[c]); G[c][r] = (ty * 16 + r < H) ? _mm512_maskz_load_ps(cm, &gimg[c][o]) : _mm512_setzero_ps(); } }
     for (size_t k = L.hdr.size(); k-- > 0;) {
-      const Hdr& hd = L.hdr[k]; const Proj& q = pr[slotG[hd.slot]]; __m512 dx = _mm512_sub_ps(px, _mm512_set1_ps(q.mx)); const __m512 z = _mm512_setzero_ps(); __m512 gc[3] = {z, z, z}, go = z, sxx = z, sx = z, col[3];
+      const Hdr& hd = L.hdr[k]; const Proj& q = pr[slotG[hd.slot]]; __m512 dx = _mm512_sub_ps(px, _mm512_set1_ps(q.mx)); const __m512 z = _mm512_setzero_ps(); __m512 gc[3] = {z, z, z}, go = z, sxx = z, sx = z, sw = z, col[3];
       for (int c = 0; c < 3; c++) col[c] = _mm512_set1_ps(q.c[c]); float sxy = 0, syy = 0, sy = 0;
       for (int r = hd.y0; r <= hd.y1; r++) {
-        const Rec& rc = L.rec[hd.rec + r - hd.y0]; __mmask16 m = _mm512_cmp_ps_mask(rc.al, z, _CMP_GT_OQ); if (!m) continue; float dy = ty * 16 + r + 0.5f - q.my; __m512 w = _mm512_mul_ps(rc.al, rc.T), da = z, om = _mm512_sub_ps(one, rc.al);
+        const Rec& rc = L.rec[hd.rec + r - hd.y0]; __mmask16 m = _mm512_cmp_ps_mask(rc.al, z, _CMP_GT_OQ); if (!m) continue; float dy = ty * 16 + r + 0.5f - q.my; __m512 w = _mm512_mul_ps(rc.al, rc.T), da = z, om = _mm512_sub_ps(one, rc.al); sw = _mm512_add_ps(sw, w);
         for (int c = 0; c < 3; c++) { gc[c] = _mm512_fmadd_ps(G[c][r], w, gc[c]); da = _mm512_fmadd_ps(G[c][r], _mm512_sub_ps(col[c], Sf[c][r]), da); Sf[c][r] = _mm512_fmadd_ps(rc.al, col[c], _mm512_mul_ps(om, Sf[c][r])); }
         __m512 h = _mm512_mul_ps(da, w); go = _mm512_add_ps(go, h); __m512 hx = _mm512_mul_ps(h, dx); sx = _mm512_add_ps(sx, hx); sxx = _mm512_fmadd_ps(hx, dx, sxx); float hs = _mm512_reduce_add_ps(h), hxs = _mm512_reduce_add_ps(hx); sy += hs * dy; syy += hs * dy * dy; sxy += hxs * dy; }
-      SlotGrad& g = sg[hd.slot]; for (int c = 0; c < 3; c++) g.c[c] = _mm512_reduce_add_ps(gc[c]); g.o = _mm512_reduce_add_ps(go); g.g00 = -0.5f * _mm512_reduce_add_ps(sxx); g.g01 = -0.5f * sxy; g.g11 = -0.5f * syy; g.mx = -0.5f * _mm512_reduce_add_ps(sx); g.my = -0.5f * sy; }
+      SlotGrad& g = sg[hd.slot]; for (int c = 0; c < 3; c++) g.c[c] = _mm512_reduce_add_ps(gc[c]); g.o = _mm512_reduce_add_ps(go); g.g00 = -0.5f * _mm512_reduce_add_ps(sxx); g.g01 = -0.5f * sxy; g.g11 = -0.5f * syy; g.mx = -0.5f * _mm512_reduce_add_ps(sx); g.my = -0.5f * sy; g.w = _mm512_reduce_add_ps(sw); }
   }
 
   void render(const Params& P, const Cam& c) {
     project(P, c); sortDepth(); bin(c.w, c.h);
 #pragma omp parallel for schedule(dynamic, 8)
-    for (int t = 0; t < TW * TH; t++) { _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON); tileFwd(t % TW, t / TW, tls[omp_get_thread_num()], false); }
+    for (int t = 0; t < TW * TH; t++) if (on(t)) { _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON); tileFwd(t % TW, t / TW, tls[omp_get_thread_num()], false); }
   }
   // gimg must hold dL/dimg. Accumulates into G (must be zeroed) and pose gradient (tau, omega).
   void backward(const Cam& c, Params& G, double pose[6]) {
     sg.zero();
 #pragma omp parallel for schedule(dynamic, 8)
-    for (int t = 0; t < TW * TH; t++) { _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON); TLS& L = tls[omp_get_thread_num()]; tileFwd(t % TW, t / TW, L, true); tileBwd(t % TW, t / TW, L); }
-    double p0 = 0, p1 = 0, p2 = 0, p3 = 0, p4 = 0, p5 = 0;
-#pragma omp parallel for schedule(static) reduction(+ : p0, p1, p2, p3, p4, p5)
+    for (int t = 0; t < TW * TH; t++) if (on(t)) { _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON); TLS& L = tls[omp_get_thread_num()]; tileFwd(t % TW, t / TW, L, true); tileBwd(t % TW, t / TW, L); }
+    double p0 = 0, p1 = 0, p2 = 0, p3 = 0, p4 = 0, p5 = 0, r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0;
+#pragma omp parallel for schedule(static) reduction(+ : p0, p1, p2, p3, p4, p5, r0, r1, r2, r3, r4, r5)
     for (size_t k = 0; k < pr.size(); k++) {
-      const Proj& q = pr[k]; SlotGrad s{}; int ns = (q.tx1 - q.tx0 + 1) * (q.ty1 - q.ty0 + 1);
-      for (int j = 0; j < ns; j++) { const SlotGrad& g = sg[slotOf[q.slot0 + j]]; for (int c = 0; c < 3; c++) s.c[c] += g.c[c]; s.o += g.o; s.g00 += g.g00; s.g01 += g.g01; s.g11 += g.g11; s.mx += g.mx; s.my += g.my; }
+      const Proj& q = pr[k]; SlotGrad s{}; int ns = (int)q.ns;
+      for (int j = 0; j < ns; j++) { const SlotGrad& g = sg[slotOf[q.slot0 + j]]; for (int c = 0; c < 3; c++) s.c[c] += g.c[c]; s.o += g.o; s.g00 += g.g00; s.g01 += g.g01; s.g11 += g.g11; s.mx += g.mx; s.my += g.my; s.w += g.w; }
       size_t i = q.id; for (int c = 0; c < 3; c++) G.a[CR + c][i] += s.c[c]; G.a[OP][i] += s.o * (1 - q.op);
       float mx = -2 * (q.p00 * s.mx + q.p01 * s.my), my = -2 * (q.p01 * s.mx + q.p11 * s.my);
       float t00 = s.g00 * q.p00 + s.g01 * q.p01, t01 = s.g00 * q.p01 + s.g01 * q.p11, t10 = s.g01 * q.p00 + s.g11 * q.p01, t11 = s.g01 * q.p01 + s.g11 * q.p11;
@@ -211,13 +220,15 @@ struct Renderer {
       float iz = 1 / q.z, x = q.xc[0], y = q.xc[1], iz2 = iz * iz; float gx = mx * c.fx * iz - dJ02 * c.fx * iz2, gy = my * c.fy * iz - dJ12 * c.fy * iz2;
       float gz = -(mx * c.fx * x + my * c.fy * y) * iz2 - (dJ00 * c.fx + dJ11 * c.fy) * iz2 + 2 * (dJ02 * c.fx * x + dJ12 * c.fy * y) * iz2 * iz;
       for (int a = 0; a < 3; a++) G.a[PX + a][i] += c.R[a] * gx + c.R[3 + a] * gy + c.R[6 + a] * gz;
+      if (imp && s.w > 0) { (*imp)[i] += s.w; (*vis)[i] += 1; (*gacc)[i] += std::sqrt(mx * mx + my * my); }
+      { double u0 = y * gz - q.z * gy, u1 = q.z * gx - x * gz, u2 = x * gy - y * gx; r0 += q.rs * gx; r1 += q.rs * gy; r2 += q.rs * gz; r3 += q.rs * u0; r4 += q.rs * u1; r5 += q.rs * u2; }
       p0 += gx; p1 += gy; p2 += gz; float A[9], dW[9]; float J00 = c.fx * iz, J02 = -c.fx * x * iz2, J11 = c.fy * iz, J12 = -c.fy * y * iz2;
       for (int a = 0; a < 3; a++) { dW[a] = J00 * dU[a]; dW[3 + a] = J11 * dU[3 + a]; dW[6 + a] = J02 * dU[a] + J12 * dU[3 + a]; }
       for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) A[3 * a + b] = c.R[3 * a] * dW[3 * b] + c.R[3 * a + 1] * dW[3 * b + 1] + c.R[3 * a + 2] * dW[3 * b + 2];
       p3 += y * gz - q.z * gy + A[5] - A[7]; p4 += q.z * gx - x * gz + A[6] - A[2]; p5 += x * gy - y * gx + A[1] - A[3];
       pushQuat(q, dR, G, i);
     }
-    pose[0] = p0; pose[1] = p1; pose[2] = p2; pose[3] = p3; pose[4] = p4; pose[5] = p5;
+    pose[0] = p0; pose[1] = p1; pose[2] = p2; pose[3] = p3; pose[4] = p4; pose[5] = p5; pose2[0] = r0; pose2[1] = r1; pose2[2] = r2; pose2[3] = r3; pose2[4] = r4; pose2[5] = r5;
   }
   const Params* Pq = nullptr;
   void pushQuat(const Proj&, const float* D, Params& G, size_t i) {

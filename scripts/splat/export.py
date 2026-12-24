@@ -44,7 +44,7 @@ t=cKDTree(b[:,:3]); d=t.query(b[:,:3],k=9,workers=2)[0][:,-1]; ok=d<.03+np.where
 print('kept',len(b),'of',len(a))
 # --- synthetic underside: never visible in the footage, closes the tray from below (colour = darkened rim colour)
 from scipy.spatial.transform import Rotation as Ro
-bs=sdf(b[:,:2],p); src=b[(bs>-.11)&(b[:,2]<.2)&(1/(1+np.exp(-b[:,10]))>.5)&(np.exp(b[:,3:6]).max(1)<.06)]; rt=cKDTree(src[:,:2])
+bs=sdf(b[:,:2],p); src=b[(bs>-.11)&(b[:,2]<.2)&(1/(1+np.exp(-b[:,10]))>.5)&(np.exp(b[:,3:6]).max(1)<.06)]; src=src[(np.ptp(src[:,11:14],axis=1)>.22)&(src[:,11:14].max(1)>.6)]; rt=cKDTree(src[:,:2])  # clean, lit rim colours only
 def ring(v,step):
     hx,hy,rr=p[2]+v,p[3]+v,max(p[5]+v,.02); sx,sy=hx-rr,hy-rr; P=[];N=[]
     for (cx,cy,a0),ln,dr in (((sx,sy,0),2*sx,(-1,0)),((-sx,sy,90),2*sy,(0,-1)),((-sx,-sy,180),2*sx,(1,0)),((sx,-sy,270),2*sy,(0,1))):
@@ -57,9 +57,9 @@ def add(P,F,sc,col): g=np.zeros((len(P),14),'f4'); g[:,:3]=P; g[:,3:6]=np.log(sc
 for t_ in np.arange(0,al[-1],step):
     v_,z_=np.interp(t_,al,prof[:,0]),np.interp(t_,al,prof[:,1]); j=min(np.searchsorted(al,t_,side='right'),len(al)-1); d_=prof[j]-prof[j-1]; d_/=np.linalg.norm(d_)
     P,Nn=ring(v_,step); P=P@rot.T+p[:2]; Nn=Nn@rot.T; T_=np.stack([-Nn[:,1],Nn[:,0],0*Nn[:,0]],1); D_=np.stack([Nn[:,0]*d_[0],Nn[:,1]*d_[0],np.full(len(Nn),d_[1])],1); F=np.stack([T_,D_,np.cross(T_,D_)],2)
-    col=np.median(src[rt.query(P,k=9)[1]][:,:,11:14],axis=1)*.62; add(np.c_[P,np.full(len(P),z_)],F,[.0095,.0095,.0015],col)
+    col=np.median(src[rt.query(P,k=15)[1]][:,:,11:14],axis=1)*.62; add(np.c_[P,np.full(len(P),z_)],F,[.0095,.0095,.0015],col)
 gx,gy=np.meshgrid(np.arange(-p[2],p[2],.03),np.arange(-p[3],p[3],.03)); P=np.c_[gx.ravel(),gy.ravel()]@rot.T+p[:2]; P=P[sdf(P,p)<-.14]; add(np.c_[P,np.full(len(P),-.054)],np.tile(np.eye(3),(len(P),1,1)),[.022,.022,.0015],np.median(src[:,11:14],0)*.5)
-u_=np.concatenate(new); print('underside splats',len(u_)); b=np.concatenate([b,u_])
+u_=np.concatenate(new); print('underside splats',len(u_)); b=np.concatenate([b,u_]); save('crop.bin',b)  # model coordinates, for pick.py / mkref.py
 # --- orient: long side = x, up = -y (3DGS/.splat convention), centred, tray length = 2
 c,sn=np.cos(p[4]),np.sin(p[4]); A=np.array([[c,sn,0],[-sn,c,0],[0,0,1.]]); B=np.array([[1,0,0],[0,0,-1],[0,1,0.]])@A  # z up -> -y up
 ctr=np.array([p[0],p[1],(b[:,2].max()+0)/2]); sc=1/p[2]; assert abs(np.linalg.det(B)-1)<1e-9
