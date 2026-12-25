@@ -193,8 +193,8 @@ export const photos = {
   },
   "cake-cutout": {
     "id": "cake-cutout",
-    "src": "/photos/cake-cutout.e7b1a1fb.webp",
-    "alt": "Beerentorte im Schokoladenmantel, dicht belegt mit Erdbeeren, Himbeeren, Heidelbeeren und roten Johannisbeeren, auf einem hellen Teller",
+    "src": "/photos/cake-cutout.3f541573.webp",
+    "alt": "Beerentorte hinter einem fast schwarzen Gitter aus Zartbitterschokolade, dicht belegt mit Erdbeeren, Himbeeren, Heidelbeeren und roten Johannisbeeren, auf einem hellen Teller",
     "w": 1100,
     "h": 1100,
     "pos": "50% 50%",
